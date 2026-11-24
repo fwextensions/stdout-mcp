@@ -17,7 +17,7 @@ A Manifest V3 extension often does most of its work in a service worker that Chr
 
 You can inspect the service worker's console, but while that devtools window is open, Chrome keeps the worker running.  So you'll never see your extension go from active to inactive and back again, preventing you from reproducing a bug your users might see.  `stdout-mcp` collects your console output in a separate extension, so the worker in your own extension can stop and start just as it would in production.
 
-Coding agents have it worse.  They can't see your extension's console at all, so they ask you to copy the logs and to click reload after every change.  With the `stdout-mcp` server, an agent can:
+Coding agents can't see your extension's console at all, so they ask you to copy the logs and to click reload after every change.  With the `stdout-mcp` server, an agent can:
 
 - read what your extension logged, including messages from before the agent session started
 - add a marker to the logs, then ask you to reproduce a problem and wait for the new messages to come in
