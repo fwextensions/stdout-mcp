@@ -186,6 +186,69 @@ test("a tap's console call is stored and echoed by the stdout-mcp extension", as
 	assert.equal(world.stored[`registered:${world.tapId}`], true);
 });
 
+test("a console call is sent with the lines that made it", async (t) => {
+	const world = createWorld(t);
+	const tap = await startTap(world, { worker: false });
+	const helper = (...args) => tap.log(...args);
+
+	helper("from a helper");
+		// native frames like forEach() are skipped
+	["from a callback"].forEach(tap.log);
+	tap.time("timer");
+	await advance(t, 0);
+
+	const [{ callers }, callback] = world.entries;
+	const lines = callers.map((caller) => Number(caller.match(/tap-link\.test\.js:(\d+):\d+$/)[1]));
+
+	assert.equal(lines.length, 2);
+	assert.equal(lines[1] - lines[0], 2);
+	assert.match(callback.callers[0], /tap-link\.test\.js:/);
+	assert.ok(world.echoed[0].includes(`popup.html tap-link.test.js:${lines[0]}`));
+		// a timer's label can't depend on the line, or timeEnd() wouldn't match it
+	assert.deepEqual(world.echoed[2], ["time", "popup.html timer"]);
+});
+
+test("a console call is still sent if the stack can't be read", async (t) => {
+	const world = createWorld(t);
+	const tap = await startTap(world, { worker: false });
+	const original = Error.prepareStackTrace;
+
+	t.after(() => Error.prepareStackTrace = original);
+	Error.prepareStackTrace = (error, frames) => frames;
+	tap.log("not a string");
+	Error.prepareStackTrace = () => { throw new Error("broken"); };
+	tap.log("throws");
+	Error.prepareStackTrace = original;
+	await advance(t, 0);
+
+	assert.deepEqual(world.entries.map(({ args, callers }) => [args[0], callers]), [["not a string", []], ["throws", []]]);
+});
+
+test("uncaught errors and rejections are sent", async (t) => {
+	const world = createWorld(t);
+	const listeners = {};
+
+	globalThis.addEventListener = (type, listener) => listeners[type] = listener;
+	t.after(() => delete globalThis.addEventListener);
+	await startTap(world, { worker: false });
+
+	const at = { filename: "chrome-extension://abc/src/popup.js?t=1", lineno: 4, colno: 2 };
+
+	listeners.error({ ...at, message: "Uncaught Error: bad", error: new Error("bad") });
+	listeners.error({ ...at, message: "Uncaught null", error: null });
+	listeners.unhandledrejection({ reason: "nope" });
+	await advance(t, 0);
+
+	const [error, thrownNull, rejection] = world.entries;
+
+	assert.equal(error.method, "error");
+	assert.equal(error.args[0], "Uncaught");
+	assert.equal(error.args[1].message, "bad");
+	assert.deepEqual(error.callers, ["src/popup.js:4:2"]);
+	assert.deepEqual(thrownNull.args, ["Uncaught null"]);
+	assert.deepEqual(rejection.args, ["Uncaught (in promise)", "nope"]);
+});
+
 test("content scripts with separate copies of the tap share the first one's methods", async (t) => {
 	const world = createWorld(t);
 	const first = await startTap(world, { filename: "first.js" });

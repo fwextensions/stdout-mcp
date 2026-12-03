@@ -29,7 +29,7 @@
   "homepage": "https://github.com/fwextensions/stdout-mcp#readme",
   "type": "module",
   "files": [
-    "lib/stdout.js",
+    "lib",
     "types",
     "extension",
     "mcp"

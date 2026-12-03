@@ -47,6 +47,11 @@ time span, or \`around\` to see the entries near one you found. Each entry \
 shows the time since the previous one, and a "loaded" line marks the first \
 entry from each page load, such as a service worker restart.
 
+Entries say where they were logged, like "at logger.js:3:2 < popup.js:42:7", \
+which means logger.js made the console call and popup.js called that code. \
+If the extension is bundled, these are lines in the built files. Uncaught \
+errors and promise rejections appear as errors that start with "Uncaught".
+
 Before asking the user to reproduce a problem, call mark to add a line that \
 brackets the repro. Then use wait_for_log to wait for a specific message.
 
@@ -139,7 +144,7 @@ function formatDelta(
 }
 
 function formatEntry(
-	{ seq, time, method, extensionId, extensionName, browserId, filename, text, mark, newLoad },
+	{ seq, time, method, extensionId, extensionName, browserId, filename, callers, text, mark, newLoad },
 	previousTime,
 	browserLabels)
 {
@@ -154,9 +159,11 @@ function formatEntry(
 
 	const browser = browserLabels && ` (${browserLabels.get(browserId) ?? browserId})`;
 	const source = `${extensionName ?? extensionId}/${filename}${browser || ""}`;
+		// entries from older taps don't have callers
+	const position = Array.isArray(callers) && callers.length ? ` at ${callers.join(" < ")}` : "";
 		// indent continuation lines, like stack traces, under the entry
 	const body = text.replaceAll("\n", "\n    ");
-	const line = `${prefix} [${method}] ${source}: ${body}`;
+	const line = `${prefix} [${method}] ${source}${position}: ${body}`;
 
 	return newLoad ? `--- ${source} loaded ---\n${line}` : line;
 }

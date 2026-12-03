@@ -41,6 +41,8 @@ export const TapMessageType = {
  * @property {string} [name]  The extension's name.
  * @property {string} [loadId]  Identifies the page load, so agents can tell when
  * a service worker restarts or a popup is reopened.
+ * @property {string[]} [callers]  Where the call was made, like
+ * `src/popup.js:42:7`, followed by where that code was called from.
  */
 
 /**
@@ -59,11 +61,11 @@ export function createRegisterMessage(
 }
 
 /**
- * @param {{ method: string, args: any[], filename?: string, name?: string, loadId?: string }} call
+ * @param {{ method: string, args: any[], filename?: string, name?: string, loadId?: string, callers?: string[] }} call
  * @returns {LogMessage}
  */
 export function createLogMessage(
-	{ method, args, filename, name, loadId })
+	{ method, args, filename, name, loadId, callers })
 {
 	return {
 		type: "log",
@@ -71,6 +73,7 @@ export function createLogMessage(
 		filename,
 		name,
 		loadId,
+		callers,
 		time: Date.now(),
 		args: args.map((arg) => toJSONSafe(arg)),
 	};
@@ -102,7 +105,7 @@ export function readTapMessage(
 			return { type: "register", worker: message.worker === true };
 
 		case TapMessageType.Log: {
-			const { method, args, time, filename, name, loadId } = message;
+			const { method, args, time, filename, name, loadId, callers } = message;
 
 			if (typeof method !== "string" || !Array.isArray(args)) {
 				return null;
@@ -116,6 +119,8 @@ export function readTapMessage(
 				filename: optionalString(filename),
 				name: optionalString(name),
 				loadId: optionalString(loadId),
+					// older taps don't send these
+				callers: Array.isArray(callers) ? callers.filter((caller) => typeof caller === "string") : [],
 			};
 		}
 

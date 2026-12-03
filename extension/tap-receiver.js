@@ -16,17 +16,41 @@ const LabelMethods = new Set(["count", "countReset", "time", "timeLog", "timeEnd
 const StructureMethods = new Set(["table", "dir", "dirxml"]);
 
 /**
+ * Add the line that made a console call to the name of the page it came from,
+ * like "sw.js:42" or "popup.html popup.js:42".
+ *
+ * @param {string} filename
+ * @param {string[]} callers
+ * @returns {string}
+ */
+function addPosition(
+	filename,
+	[caller])
+{
+	if (!caller) {
+		return filename;
+	}
+
+		// leave off the folders and column to keep the label short
+	const position = caller.split("/").pop().replace(/:\d+$/, "");
+
+	return position.startsWith(`${filename}:`) ? position : `${filename} ${position}`;
+}
+
+/**
  * Echo a tap's console call in this extension's console, labeled with where it
  * came from.
  */
 function echo(
 	console,
-	{ method, args },
-	senderInfo)
+	{ method, args, callers },
+	sender)
 {
 	if (typeof console[method] !== "function") {
 		return;
 	}
+
+	const senderInfo = addPosition(sender, callers);
 
 	if (method === "assert") {
 		const [condition, ...rest] = args;
@@ -42,7 +66,9 @@ function echo(
 	if (LabelMethods.has(method)) {
 		const [label = "default", ...rest] = args.map(fromJSONSafe);
 
-		console[method](`${senderInfo} ${label}`, ...rest);
+			// the label has to stay the same from one line to the next, so that
+			// a timeEnd() matches its time()
+		console[method](`${sender} ${label}`, ...rest);
 
 		return;
 	}
@@ -137,7 +163,7 @@ export function createTapReceiver(
 			return;
 		}
 
-		const { time, name, filename, loadId, method, args } = message;
+		const { time, name, filename, loadId, method, args, callers } = message;
 
 		registerExtension(sender.id);
 		senderIDs.add(sender.id);
@@ -153,6 +179,7 @@ export function createTapReceiver(
 			loadId,
 			method,
 			args,
+			callers,
 		})
 			.catch((error) => console.error("stdout-mcp: couldn't store log entry", error));
 

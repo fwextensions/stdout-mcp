@@ -146,14 +146,14 @@ test("returns ingested logs with a cursor", async () => {
 	assert.equal(syncPosition, 0);
 
 	await send(
-		entry(["%s started", "worker"]),
+		entry(["%s started", "worker"], "log", { callers: ["logger.js:3:2", "sw.js:42:7"] }),
 		entry(["request failed", { __type: "Error", name: "TypeError", message: "boom", stack: "TypeError: boom\n    at foo (sw.js:1:1)" }], "error"),
 	);
 	assert.equal(syncPosition, 2);
 
 	const text = await callTool("get_logs");
 
-	assert.match(text, /^--- \d{4}-\d\d-\d\d, times in UTC[+-]\d\d:\d\d ---\n#1 \d\d:\d\d:\d\d\.\d{3} \[log\] Test Extension\/sw\.js: worker started/);
+	assert.match(text, /^--- \d{4}-\d\d-\d\d, times in UTC[+-]\d\d:\d\d ---\n#1 \d\d:\d\d:\d\d\.\d{3} \[log\] Test Extension\/sw\.js at logger\.js:3:2 < sw\.js:42:7: worker started/);
 	assert.match(text, /#2 \S+ \+\d+ms \[error\] Test Extension\/sw\.js: request failed TypeError: boom\n {8}at foo/);
 	assert.match(text, /cursor: \w+:2/);
 	assert.doesNotMatch(text, /Note:/);

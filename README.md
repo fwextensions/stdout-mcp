@@ -52,7 +52,9 @@ stdout();
 console.log("my important message", { hello: "world" });
 ```
 
-By default, the global `console` object will be wrapped with methods that forward to the `stdout-mcp` extension, so anything passed to `console.log()`, `console.error()`, etc. in your extension will also be displayed in the `stdout-mcp` extension's service worker console.  Calls to `console.error()` appear there as warnings labeled `error`, so they aren't listed as errors for the `stdout-mcp` extension itself.  The source link at the end of each line points to `stdout-mcp`'s own code, not to the line in your extension that logged the message.
+By default, the global `console` object will be wrapped with methods that forward to the `stdout-mcp` extension, so anything passed to `console.log()`, `console.error()`, etc. in your extension will also be displayed in the `stdout-mcp` extension's service worker console.  Calls to `console.error()` appear there as warnings labeled `error`, so they aren't listed as errors for the `stdout-mcp` extension itself.  The source link at the end of each line points to `stdout-mcp`'s own code, not to the line in your extension that logged the message.  That line is shown after the filename at the start of the message instead, like `popup.html popup.js:42`.  If your extension is bundled, it's the line in the built file.
+
+Uncaught errors and unhandled promise rejections are sent as well, even when `wrapConsole` is `false`, as long as they happen after `stdout()` is called.
 
 Call `stdout()` once on each "page" in your extension from which you want to send console output: the service worker, the popup, content scripts, etc.  To turn console forwarding off, such as for a production build, you can pass the [`enabled`](#enabled) flag with `false`, or just use an `if` statement to make the call only in development.
 
@@ -128,7 +130,7 @@ Each browser is named by its brand and version, like `Edge 146`.  Chrome's chann
 | `reload_extension` | Reloads an unpacked extension so it runs your latest code, even if its service worker failed to start.  It only works on extensions that have called `stdout()`.  If the extension is in more than one browser, pass `browser` to say which.  With `reloadManifest: true`, it also reads `manifest.json` again and says whether the extension came back.  That needs `stdout()` to be called when your service worker starts, and a service worker that can start successfully. |
 | `list_sources` | Lists the browsers the `stdout-mcp` extension is sending logs from and when each last connected, and the extensions and pages that have sent logs. |
 
-Times are shown in your local time zone, like in the `stdout-mcp` extension's console, and each message shows the time since the previous one, like `+251ms`.  A `loaded` line marks the first message from each page load, so you can see when a service worker restarted or a popup was reopened.
+Times are shown in your local time zone, like in the `stdout-mcp` extension's console, and each message shows the time since the previous one, like `+251ms`.  A `loaded` line marks the first message from each page load, so you can see when a service worker restarted or a popup was reopened.  Each message also shows where it was logged, like `at logger.js:3:2 < popup.js:42:7`, which means `popup.js` called the code in `logger.js` that logged it.
 
 
 ## `stdout()` Options

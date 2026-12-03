@@ -50,6 +50,17 @@ test("formats errors with their stack and extra fields", () => {
 	assert.equal(formatArgs([{ __type: "Error", name: "Error", message: "boom" }]), "Error: boom");
 });
 
+test("keeps an error's cause and an AggregateError's errors", () => {
+	const error = new Error("outer", { cause: new TypeError("inner") });
+	const aggregate = new AggregateError([new Error("one"), "two"], "many");
+
+	assert.match(format(error), /\{cause: TypeError: inner\n/);
+	assert.match(format(aggregate), /\{errors: \[Error: one\n[^]*, "two"\]\}$/);
+	assert.equal(fromJSONSafe(toJSONSafe(error)).cause.message, "inner");
+	error.cause = error;
+	assert.match(format(error), /\{cause: \[Circular\]\}$/);
+});
+
 test("truncates long strings, big arrays and deep nesting", () => {
 	assert.match(format("x".repeat(10010)), /… \[10 more chars\]$/);
 	assert.match(format(Array.from({ length: 502 }, () => 0)), /, …2 more\]$/);

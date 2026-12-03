@@ -153,6 +153,13 @@ export function toJSONSafe(
 		if (value instanceof Error) {
 			const { name, message, stack, ...rest } = value;
 
+				// these usually aren't enumerable, so they aren't in rest
+			for (const key of ["cause", "errors"]) {
+				if (Object.hasOwn(value, key)) {
+					rest[key] = value[key];
+				}
+			}
+
 			return {
 				...Object.fromEntries(Object.entries(rest).map(([key, child]) => [key, convert(child)])),
 				__type: ValueTag.Error,
