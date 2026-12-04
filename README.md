@@ -52,7 +52,7 @@ stdout();
 console.log("my important message", { hello: "world" });
 ```
 
-By default, the global `console` object will be wrapped with methods that forward to the `stdout-mcp` extension, so anything passed to `console.log()`, `console.error()`, etc. in your extension will also be displayed in the `stdout-mcp` extension's service worker console.  Calls to `console.error()` appear there as warnings labeled `error`, so they aren't listed as errors for the `stdout-mcp` extension itself.  The source link at the end of each line points to `stdout-mcp`'s own code, not to the line in your extension that logged the message.  That line is shown after the filename at the start of the message instead, like `popup.html popup.js:42`.  If your extension is bundled, it's the line in the built file.
+By default, the global `console` object will be wrapped with methods that forward to the `stdout-mcp` extension, so anything passed to `console.log()`, `console.error()`, etc. in your extension will also be displayed in the `stdout-mcp` extension's service worker console.  Calls to `console.error()` appear there as warnings labeled `error`, so they aren't listed as errors for the `stdout-mcp` extension itself.  The source link at the end of each line points to `stdout-mcp`'s own code, not to the line in your extension that logged the message.  That line is shown at the end of the message instead, like `⫷popup.js:42⫸`.  If your extension is bundled, it's the line in the built file.
 
 Uncaught errors and unhandled promise rejections are sent as well, even when `wrapConsole` is `false`, as long as they happen after `stdout()` is called.
 
@@ -146,6 +146,8 @@ Set `enabled` to `false` to make `stdout()` silently do nothing.  It defaults to
 stdout({ enabled: process.env.NODE_ENV !== "production" });
 ```
 
+The flag only affects the call it's passed to.  If you call `stdout()` more than once on a page, such as from a [log helper](#ignorecallers), pass the same `enabled` value each time.  Otherwise, a call without it will turn forwarding on.
+
 
 ### `wrapConsole`
 
@@ -173,11 +175,27 @@ stdout({ filename: "toolbar" });
 ```
 
 
+### `ignoreCallers`
+
+If you log messages through your own helper function, every message seems to come from the helper.  Pass the helper in the `ignoreCallers` array to show the line that called it instead:
+
+```js
+import stdout from "stdout-mcp";
+import { log } from "./log.js";
+
+stdout({ ignoreCallers: [log] });
+```
+
+Pass the function that contains the `console` call, or one that calls it.  A function made with `bind()` won't be recognized, so pass the original instead.
+
+Every call to `stdout()` adds to the list, unlike the other options, which only count in the first call on a page.  So if a log helper is in its own module, that module can call `stdout({ ignoreCallers: [log] })` itself.
+
+
 ## Content scripts
 
 A content script normally runs in an isolated world: it shares the page's DOM, but not its JavaScript globals.  So `stdout()` wraps only your content script's `console`.  The page's own `console` isn't changed, and its messages aren't sent to the `stdout-mcp` extension.
 
-All of your extension's content scripts in a frame share one isolated world, so only the first `stdout()` call there wraps `console`, even if each script is bundled with its own copy of `stdout-mcp`.  Later calls return the same methods and ignore their options, so messages from all of those scripts use the first call's `filename`.
+All of your extension's content scripts in a frame share one isolated world, so only the first `stdout()` call there wraps `console`, even if each script is bundled with its own copy of `stdout-mcp`.  Later calls return the same methods and ignore their options, except for `ignoreCallers`, so messages from all of those scripts use the first call's `filename`.
 
 A content script in the page's `MAIN` world can't use extension APIs, so `stdout()` does nothing there and returns the page's `console`.
 

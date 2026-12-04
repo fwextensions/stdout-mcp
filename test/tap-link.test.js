@@ -10,6 +10,7 @@ import { toJSONSafe } from "../extension/value-tags.js";
 const ReloadDelay = 100;
 const NotListening = "Could not establish connection. Receiving end does not exist.";
 const MethodsKey = Symbol.for("stdout-mcp.methods");
+const IgnoredKey = Symbol.for("stdout-mcp.ignoredCallers");
 const QuietConsole =Object.fromEntries(Object.keys(console).map((key) => [key, () => {}]));
 
 let loads = 0;
@@ -104,6 +105,7 @@ async function startTap(
 
 	world.tapListener = null;
 	delete globalThis[MethodsKey];
+	delete globalThis[IgnoredKey];
 
 	if (worker) {
 		globalThis.ServiceWorkerGlobalScope = class {};
@@ -182,7 +184,7 @@ test("a tap's console call is stored and echoed by the stdout-mcp extension", as
 
 	assert.equal(method, "log");
 	assert.match(format, /%c %s items$/);
-	assert.deepEqual(rest.slice(-3), [2, map, undefined]);
+	assert.deepEqual(rest.slice(-4, -1), [2, map, undefined]);
 	assert.equal(world.stored[`registered:${world.tapId}`], true);
 });
 
@@ -203,9 +205,61 @@ test("a console call is sent with the lines that made it", async (t) => {
 	assert.equal(lines.length, 2);
 	assert.equal(lines[1] - lines[0], 2);
 	assert.match(callback.callers[0], /tap-link\.test\.js:/);
-	assert.ok(world.echoed[0].includes(`popup.html tap-link.test.js:${lines[0]}`));
+	assert.ok(world.echoed[0].at(-1) === `⫷tap-link.test.js:${lines[0]}⫸`);
 		// a timer's label can't depend on the line, or timeEnd() wouldn't match it
 	assert.deepEqual(world.echoed[2], ["time", "popup.html timer"]);
+});
+
+test("the caller in an echo isn't used up by a spare substitution", async (t) => {
+	const world = createWorld(t);
+	const tap = await startTap(world, { worker: false });
+
+	tap.log("%s and %s", "one");
+	await advance(t, 0);
+
+	const [, format, ...rest] = world.echoed[0];
+
+	assert.match(format, /%s and %s ⫷tap-link\.test\.js:\d+⫸$/);
+	assert.equal(rest.at(-1), "one");
+});
+
+test("ignored callers are skipped, up to the outermost one", async (t) => {
+	const world = createWorld(t);
+	const inner = (...args) => tap.log(...args);
+	const outer = (...args) => inner(...args);
+	const limit = Error.stackTraceLimit;
+	const lineOf = ({ callers }) => Number(callers[0].match(/:(\d+):\d+$/)[1]);
+	const tap = await startTap(world, { worker: false, ignoreCallers: [outer, inner, null] });
+		// many frames, so the default stack limit couldn't tell the two apart
+	const deep = (depth) => depth ? deep(depth - 1) : outer("deep");
+
+	tap.log("direct"); inner("inner"); outer("outer");
+	deep(30);
+	await advance(t, 0);
+
+	const lines = world.entries.map(lineOf);
+
+	assert.equal(lines[1], lines[0]);
+	assert.equal(lines[2], lines[0]);
+	assert.equal(lines[3], lines[0] - 2);
+	assert.equal(Error.stackTraceLimit, limit);
+});
+
+test("later calls from separate copies of the tap add to the ignored callers", async (t) => {
+	const world = createWorld(t);
+	const first = (...args) => tap.log(...args);
+	const second = (...args) => tap.log(...args);
+	const tap = await startTap(world, { worker: false, ignoreCallers: [first] });
+	const { default: stdout } = await import(`../lib/stdout.js?load=${++loads}`);
+
+	stdout({ filename: "second.js", wrapConsole: false, ignoreCallers: [second] });
+	tap.log("direct"); first("first"); second("second");
+	await advance(t, 0);
+
+	const lines = world.entries.map(({ callers }) => callers[0].match(/:(\d+):\d+$/)[1]);
+
+	assert.equal(lines.length, 3);
+	assert.equal(new Set(lines).size, 1);
 });
 
 test("a console call is still sent if the stack can't be read", async (t) => {
@@ -322,7 +376,7 @@ test("a tap's errors are echoed as labeled warnings", async (t) => {
 	assert.equal(world.entries[0].method, "error");
 	assert.equal(world.echoed[0][0], "warn");
 	assert.match(world.echoed[0][1], /^%cerror /);
-	assert.equal(world.echoed[0].at(-1), "broken");
+	assert.equal(world.echoed[0].at(-2), "broken");
 });
 
 test("a tap's assertions, counters and tables still work when echoed", async (t) => {
@@ -343,7 +397,7 @@ test("a tap's assertions, counters and tables still work when echoed", async (t)
 	const [, format, ...rest] = world.echoed[0];
 
 	assert.match(format, /^%cassertion failed %c%s%c fails %s$/);
-	assert.equal(rest.at(-1), "badly");
+	assert.equal(rest.at(-2), "badly");
 	assert.deepEqual(world.echoed[1], ["count", "popup.html clicks"]);
 	assert.deepEqual(world.echoed[2], ["count", "popup.html default"]);
 	assert.deepEqual(world.echoed[4], ["table", [{ a: 1 }]]);

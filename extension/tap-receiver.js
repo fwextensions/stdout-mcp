@@ -16,25 +16,17 @@ const LabelMethods = new Set(["count", "countReset", "time", "timeLog", "timeEnd
 const StructureMethods = new Set(["table", "dir", "dirxml"]);
 
 /**
- * Add the line that made a console call to the name of the page it came from,
- * like "sw.js:42" or "popup.html popup.js:42".
+ * Get a short form of the line that made a console call, like "⫷popup.js:42⫸",
+ * to show after the message.
  *
- * @param {string} filename
  * @param {string[]} callers
- * @returns {string}
+ * @returns {string|undefined}
  */
-function addPosition(
-	filename,
+function formatCaller(
 	[caller])
 {
-	if (!caller) {
-		return filename;
-	}
-
-		// leave off the folders and column to keep the label short
-	const position = caller.split("/").pop().replace(/:\d+$/, "");
-
-	return position.startsWith(`${filename}:`) ? position : `${filename} ${position}`;
+		// leave off the folders and column to keep it short
+	return caller && `⫷${caller.split("/").pop().replace(/:\d+$/, "")}⫸`;
 }
 
 /**
@@ -44,20 +36,20 @@ function addPosition(
 function echo(
 	console,
 	{ method, args, callers },
-	sender)
+	senderInfo)
 {
 	if (typeof console[method] !== "function") {
 		return;
 	}
 
-	const senderInfo = addPosition(sender, callers);
+	const caller = formatCaller(callers);
 
 	if (method === "assert") {
 		const [condition, ...rest] = args;
 
 		if (!fromJSONSafe(condition)) {
 				// show a failed assertion the way errors are shown below
-			echoWithLabel(console, "warn", ["%cassertion failed %c%s", ErrorLabelStyle, FilenameStyle, senderInfo], rest);
+			echoWithLabel(console, "warn", ["%cassertion failed %c%s", ErrorLabelStyle, FilenameStyle, senderInfo], rest, caller);
 		}
 
 		return;
@@ -66,15 +58,14 @@ function echo(
 	if (LabelMethods.has(method)) {
 		const [label = "default", ...rest] = args.map(fromJSONSafe);
 
-			// the label has to stay the same from one line to the next, so that
-			// a timeEnd() matches its time()
-		console[method](`${sender} ${label}`, ...rest);
+			// leave out the caller, so that a timeEnd() matches its time()
+		console[method](`${senderInfo} ${label}`, ...rest);
 
 		return;
 	}
 
 	if (StructureMethods.has(method)) {
-		console.log("%c%s", FilenameStyle, senderInfo);
+		console.log("%c%s", FilenameStyle, caller ? `${senderInfo} ${caller}` : senderInfo);
 		console[method](...args.map(fromJSONSafe));
 
 		return;
@@ -83,24 +74,27 @@ function echo(
 		// Chrome lists console.error() calls on chrome://extensions as errors in
 		// this extension, so show other extensions' errors as labeled warnings
 	if (method === "error") {
-		echoWithLabel(console, "warn", ["%cerror %c%s", ErrorLabelStyle, FilenameStyle, senderInfo], args);
+		echoWithLabel(console, "warn", ["%cerror %c%s", ErrorLabelStyle, FilenameStyle, senderInfo], args, caller);
 	} else {
-		echoWithLabel(console, method, ["%c%s", FilenameStyle, senderInfo], args);
+		echoWithLabel(console, method, ["%c%s", FilenameStyle, senderInfo], args, caller);
 	}
 }
 
 /**
- * Call a console method with a styled label in front of the arguments, keeping
- * any string substitutions in the first argument working.
+ * Call a console method with a styled label in front of the arguments and the
+ * caller, if any, after them, keeping any string substitutions in the first
+ * argument working.
  */
 function echoWithLabel(
 	console,
 	method,
 	label,
-	args)
+	args,
+	caller)
 {
 	const [firstArg, ...rest] = args;
 	let outputArgs = [...label, ...args.map(fromJSONSafe)];
+	let inFormat = false;
 
 	if (typeof firstArg === "string" && SubstitutionPattern.test(firstArg) && rest.length) {
 			// firstArg contains a string substitution and there are additional args
@@ -111,12 +105,22 @@ function echoWithLabel(
 			// concat the first arg from the message.  then pass in the filename
 			// style, the filename, and the reset style, and finally the rest of
 			// the message args.
+			//
+			// if there are more substitutions than args, the first spare one would
+			// use up a caller passed as an arg, so make it part of the string.
+		const substitutions = firstArg.replaceAll("%%", "").match(/%[^%]/g) ?? [];
+
+		inFormat = Boolean(caller) && substitutions.length > rest.length;
 		outputArgs = [
-			label[0] + "%c " + firstArg,
+			label[0] + "%c " + firstArg + (inFormat ? " " + caller.replaceAll("%", "%%") : ""),
 			...label.slice(1),
 			ResetStyle,
 			...rest.map(fromJSONSafe)
 		];
+	}
+
+	if (caller && !inFormat) {
+		outputArgs.push(caller);
 	}
 
 	console[method](...outputArgs);
