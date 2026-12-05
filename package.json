@@ -44,7 +44,7 @@
     "build": "tsc",
     "typecheck": "npm run build && tsc -p mcp",
     "test": "node --test \"test/*.test.js\"",
-    "prepublishOnly": "npm run typecheck",
+    "prepublishOnly": "npm run typecheck && npm test",
     "release": "dotenv release-it"
   },
   "bin": {
