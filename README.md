@@ -28,6 +28,19 @@ Coding agents can't inspect your extension at all, so they ask you to copy the c
 
 ## Installation
 
+To have your coding agent do most of the setup, paste this into a session in your extension's project:
+
+```text
+Set up stdout-mcp in this extension by following its README at
+https://github.com/fwextensions/stdout-mcp#readme.  Install it as a dev
+dependency, call stdout() where the service worker starts and in any other
+pages I want logs from, and add the stdout-mcp MCP server to your configuration.
+Then tell me how to load the stdout-mcp extension and turn on agent mode, since
+you can't do those steps yourself.
+```
+
+Or set it up yourself.  First install the package:
+
 ```shell
 npm install --save-dev stdout-mcp
 ```
@@ -60,7 +73,7 @@ my important message ▶ {hello: 'world'} ⫷service-worker.js:42⫸
 
 The source line where you called `console.log()` is shown at the end of the message, like `⫷service-worker.js:42⫸`.  The link at the end of each line in the console points to `stdout-mcp`'s own code, not to your extension, so just ignore it.
 
-Calls to `console.error()` appear as warnings labeled `error`, so they aren't listed as errors for the `stdout-mcp` extension itself.  Uncaught errors and unhandled promise rejections are sent as well, even when `wrapConsole` is `false`, as long as they happen after `stdout()` is called.
+Calls to `console.error()` appear as warnings labeled `error`, so that they aren't listed as errors for the `stdout-mcp` extension itself.  Uncaught errors and unhandled promise rejections are sent as well, even when `wrapConsole` is `false`, as long as they happen after `stdout()` is called.
 
 Call `stdout()` once on each "page" in your extension from which you want to send console output: the service worker, the popup, content scripts, etc.  To turn console forwarding off, such as for a production build, you can pass the [`enabled`](#enabled) flag with `false`, or just use an `if` statement to make the call only in development.
 
@@ -74,12 +87,15 @@ The `stdout-mcp` extension stores the last 10,000 log messages it receives, whet
 
 ### Setup
 
-Add the server to your agent's MCP configuration.  Node 20 or later needs to be installed.
+Add the server to your agent's MCP configuration.  It's a stdio server that runs `npx -y stdout-mcp`, with no other arguments or environment variables.  Node 20 or later needs to be installed.  After adding it, start a new agent session so the agent picks up the tools.
 
-For **Claude Code**, run this in your extension's project:
+<details>
+<summary><b>Claude Code</b></summary>
+<br>
+Run this in your extension's project:
 
 ```shell
-claude mcp add stdout -- npx stdout-mcp
+claude mcp add stdout -- npx -y stdout-mcp
 ```
 
 Or add it to the project's `.mcp.json`:
@@ -89,13 +105,18 @@ Or add it to the project's `.mcp.json`:
   "mcpServers": {
     "stdout": {
       "command": "npx",
-      "args": ["stdout-mcp"]
+      "args": ["-y", "stdout-mcp"]
     }
   }
 }
 ```
 
-For **Codex**, run:
+</details>
+
+<details>
+<summary><b>Codex</b></summary>
+<br>
+Run:
 
 ```shell
 codex mcp add stdout -- npx -y stdout-mcp
@@ -109,19 +130,21 @@ command = "npx"
 args = ["-y", "stdout-mcp"]
 ```
 
+</details>
+
 When called by an agent, the MCP server starts a small background process on port 47321 that holds the logs, runs the tools, and is shared by all agent sessions.  See [docs/architecture.html](docs/architecture.html) for how these pieces fit together.
 
 
 ### Enabling agent mode
 
-To let the `stdout-mcp` extension forward your logs to the MCP server, click its icon in Chrome's toolbar.  (You may need to pin it from the Extensions menu first.)  The icon shows an **MCP** badge while agent mode is on.  The badge is gray until an agent session starts and has received the logs; the badge then turns green.  It turns gray again after an agent stops using it for a while.
+To let the `stdout-mcp` extension forward your logs to the MCP server, click its icon in the Chrome toolbar ![icon](./extension/img/icon-16.png).  (You may need to pin it from the Extensions menu first.)  The icon shows an **MCP** badge while agent mode is on.  The badge is gray until an agent session starts and has received the logs; the badge then turns green.  It turns gray again after an agent stops using it for a while.
 
 Click the icon again to turn agent mode off.  The logs are still stored and shown in the `stdout-mcp` extension's console, but nothing is sent to the local MCP server.
 
 
-### More than one browser
+### Using with more than one browser
 
-The `stdout-mcp` extension can send logs from more than one browser at once, such as Chrome and Edge, or two Chrome profiles.  Turn on agent mode in each one to use them simultaneously.  When logs come from more than one browser, each message says which one it came from, and the agent can limit what it reads to one browser.  The `reload_extension` tool reloads an extension in the browser it has logs from, and asks which one when it has logs from several.
+The `stdout-mcp` extension can send logs from more than one browser at once, such as Chrome and Edge, or two Chrome profiles.  Turn on agent mode in each one to use them simultaneously.  When logs come from more than one browser, each message says which one it came from, and the agent can choose which to read.  The `reload_extension` tool will ask where to reload the extension when it has logs from several browsers.
 
 Each browser is named by its brand and version, like `Edge 146`.  Chrome's channels all call themselves Chrome, so to tell Chrome and Canary apart, give one of them a name by right-clicking the `stdout-mcp` icon, choose **Options**, and enter a name like `Canary` in the **Browser name** field.
 
@@ -138,7 +161,7 @@ The MCP server offers your agent several tools:
 | `reload_extension` | Reloads an unpacked extension so it runs your latest code.  It only works on extensions that have called `stdout()`.  If the extension is in more than one browser, pass `browser` to say which.  With `reloadManifest: true`, the browser also rereads `manifest.json` and lets the agent know whether the extension came back.  To support reloading, `stdout()` must be called when your service worker starts. |
 | `list_sources` | Lists the browsers the `stdout-mcp` extension is sending logs from and when each last connected, as well as the extensions and pages that have sent logs. |
 
-Times are shown in your local time zone, and each message shows the elapsed time since the previous one, like `+251ms`.  A `loaded` line marks the first message from each page load, so you can see when a service worker restarted or a popup was reopened.  Each message also shows where it was logged, like `at logger.js:3:2 < popup.js:42:7`, which means `popup.js` called the code in `logger.js` that logged it.
+Times are shown in your local time zone, and each message shows the elapsed time since the previous one, like `+251ms`.  A `loaded` line marks the first message from each page load, so you can see when a service worker restarted or a popup was reopened.  Each message also shows where it was logged, like `at logger.js:3:2 < popup.js:42:7`, which means `popup.js` called the code in `logger.js`, which then logged the message.
 
 
 ## `stdout()` Options
