@@ -219,6 +219,16 @@ A content script in the page's `MAIN` world can't use extension APIs, so `stdout
 Keep Chrome DevTools MCP for automated tests, but use `stdout-mcp` as your daily driver.
 
 
+## Why not `chrome://serviceworker-internals`?
+
+Chrome's `chrome://serviceworker-internals` page lists every service worker, including your extension's, and shows a log of its console messages.  It needs no changes to your extension, which makes it handy for a quick look.  But it's not a good way to debug an extension over time, for you or for an agent:
+
+- **It only collects messages while the page is open.**  Anything logged before you opened it is gone, and its log is cleared when you close or reload the tab.
+- **It only covers service workers.**  Messages from your popup, options page and content scripts aren't shown.
+- **It flattens your messages to text.**  Objects show up as `[object Object]`, a `Map` as `[object Map]`, and an `Error` as just its message, with no stack.  `stdout-mcp` keeps their contents, so you can expand them in its console and an agent can read them.
+- **An agent can't easily read it.**  Extensions can't access `chrome://` pages, so browser extensions like Claude in Chrome can't read it.  An agent using computer use would have to read the log from screenshots while taking over your screen, and one using Chrome DevTools MCP would get access to your whole browser.  And none of them could reload your extension or wait for a new message the way the `stdout-mcp` tools can.
+
+
 ## License
 
 [MIT](./LICENSE) © [John Dunning](https://github.com/fwextensions)
