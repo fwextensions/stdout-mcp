@@ -37,6 +37,7 @@
   "exports": {
     ".": {
       "types": "./types/lib/stdout.d.ts",
+      "node": "./lib/stdout.node.js",
       "import": "./lib/stdout.js"
     }
   },
