@@ -179,6 +179,16 @@ stdout({ enabled: process.env.NODE_ENV !== "production" });
 
 The flag only affects the call it's passed to.  If you call `stdout()` more than once on a page, such as from a [log helper](#ignorecallers) or separately built content scripts, pass the same `enabled` value each time.  Otherwise, a call without it will turn forwarding on.
 
+#### In tests
+
+When your tests run in Node, importing `stdout-mcp` loads a version of `stdout()` that just returns `console` without changing it.  Node and Vitest pick that version through the `node` condition in the package's exports, including Vitest's `jsdom` and `happy-dom` environments, so modules that call `stdout()` when they load can be imported in tests without an alias or a mock.  Browser builds still get the real `stdout()`.
+
+If your tests load the real version some other way, such as by mocking the `chrome` APIs in a test runner that doesn't use the `node` condition, pass `enabled: false` to keep it from wrapping the console your tests spy on:
+
+```js
+stdout({ enabled: process.env.NODE_ENV !== "test" });
+```
+
 
 ### `wrapConsole`
 
