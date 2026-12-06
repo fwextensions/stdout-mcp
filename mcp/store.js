@@ -17,7 +17,15 @@ function renderArgs(
 	try {
 		return formatArgs(args);
 	} catch {
+			// fall through to plain JSON
+	}
+
+	try {
+			// JSON.stringify() has its own depth limit, which some Node versions set
+			// lower than formatArgs() reaches, so this can overflow the stack too
 		return JSON.stringify(args);
+	} catch {
+		return "[message could not be displayed]";
 	}
 }
 

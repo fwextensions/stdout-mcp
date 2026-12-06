@@ -27,13 +27,23 @@ test("keeps an entry that can't be formatted, and the ones after it", () => {
 	const store = new LogStore();
 	let tooDeep = [];
 
-		// formatting this overflows the stack, but JSON.stringify() doesn't
+		// formatting this overflows the stack.  whether JSON.stringify() does too
+		// depends on the Node version, so either fallback is fine.
 	for (let i = 0; i < 50000; i++) {
 		tooDeep = [tooDeep];
 	}
 
 	assert.deepEqual(store.ingest({ bufferId: "a", syncPosition: 0, entries: [entry(1, [tooDeep]), entry(2)] }), { syncPosition: 2 });
-	assert.ok(store.entries[0].text.startsWith("[[[["));
+	assert.ok(store.entries[0].text.startsWith("[[[[") || store.entries[0].text === "[message could not be displayed]");
+	assert.equal(store.entries[1].text, "message 2");
+});
+
+test("keeps an entry that can't be formatted or turned into JSON", () => {
+	const store = new LogStore();
+	const throwing = { get value() { throw new Error("can't read this"); } };
+
+	assert.deepEqual(store.ingest({ bufferId: "a", syncPosition: 0, entries: [entry(1, [throwing]), entry(2)] }), { syncPosition: 2 });
+	assert.equal(store.entries[0].text, "[message could not be displayed]");
 	assert.equal(store.entries[1].text, "message 2");
 });
 
