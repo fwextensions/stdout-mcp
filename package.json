@@ -1,6 +1,6 @@
 {
   "name": "stdout-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Let coding agents read your Chrome extension's console logs and reload it, without keeping its service worker awake",
   "keywords": [
     "chrome",
